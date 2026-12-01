@@ -1,6 +1,75 @@
 from dataclasses import dataclass
 from typing import NamedTuple
-from ..domain import InputError, integer, object_value, rows, terms, wording
+from ..domain import InputError, integer, object_value, rows, string_set, terms, wording
+
+
+@dataclass(frozen=True)
+class ChannelAdmission:
+    """What a request may reach, decided from channel, terminal schema and partition."""
+
+    channel: str
+    schema: int
+    requested: int
+    capacity: int | None
+    status: str
+    zones: tuple[str, ...] | None
+    readable_schema: int | None
+    reasons: tuple[dict, ...] = ()
+
+    @property
+    def manual(self):
+        return self.status == 'manual-review'
+
+    def allows(self, record):
+        if self.manual:
+            return False
+        if self.zones is not None and record.station_details.get('zone') not in self.zones:
+            return False
+        if self.readable_schema is not None:
+            observed = record.station_details.get('signal_schema')
+            if observed is not None and observed > self.readable_schema:
+                return False
+        return True
+
+    def as_dict(self):
+        return {'channel': self.channel, 'schema': self.schema, 'requested': self.requested,
+                'capacity': self.capacity, 'status': self.status,
+                'allowed_zones': None if self.zones is None else list(self.zones),
+                'readable_schema': self.readable_schema,
+                'reasons': [dict(reason) for reason in self.reasons]}
+
+
+def channel_admission(profile, rules):
+    zones = (profile.zone,) if profile.zone else None
+    contracts = object_value(rules.get('channel_contracts', {}), 'channel contracts')
+    definition = contracts.get(profile.channel)
+    if definition is None:
+        return ChannelAdmission(profile.channel, profile.schema, profile.requested, None,
+                                'admitted', zones, None)
+    item = object_value(definition, 'channel contract')
+    schema = integer(item.get('schema', 1), 'channel schema', 1, 32)
+    capacity = integer(item.get('max_requested', 1000), 'channel demand cap', 1, 1000)
+    required = string_set(item.get('required_segments', []), 'required segments')
+    missing = sorted(required - profile.segments)
+    if missing:
+        # The channel's own prerequisite partition is absent.  Do not borrow another
+        # channel's candidates: stop the ticket for a human instead.
+        return ChannelAdmission(profile.channel, profile.schema, profile.requested, capacity,
+                                'manual-review', (), None,
+                                ({'reason': 'segment-prerequisite', 'missing': missing},))
+    if profile.requested > capacity:
+        # Over-capacity demand is refused explicitly rather than quietly truncated.
+        return ChannelAdmission(profile.channel, profile.schema, profile.requested, capacity,
+                                'manual-review', (), None,
+                                ({'reason': 'request-over-capacity',
+                                  'requested': profile.requested, 'capacity': capacity},))
+    if schema > profile.schema:
+        # An old terminal keeps the partitions whose signal schema it can still read.
+        return ChannelAdmission(profile.channel, profile.schema, profile.requested, capacity,
+                                'restricted', zones, profile.schema,
+                                ({'reason': 'client-schema-too-old', 'required_schema': schema},))
+    return ChannelAdmission(profile.channel, profile.schema, profile.requested, capacity,
+                            'admitted', zones, None)
 
 
 class Expansion(NamedTuple):

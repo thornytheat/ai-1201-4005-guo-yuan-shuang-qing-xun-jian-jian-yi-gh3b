@@ -25,6 +25,13 @@ class PatrolCard:
 
 
 def issue(query, selection):
+    admission = query.admission
+    if admission is not None and admission.manual:
+        # The request cannot be served within its own channel contract; never
+        # substitute another channel's candidates.
+        return Instruction.manual('channel-admission-refused',
+                                  admission=admission.as_dict(),
+                                  selection_cause=selection.cause)
     good = []
     threshold = number(query.patrol_settings.get('priority_confidence', .7), 'priority confidence',0,1)
     for hit in selection.nominated_zones:

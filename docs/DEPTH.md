@@ -23,5 +23,10 @@
 | TRAP-23 | 临时限制结束时刻 | 相邻窗口被重复禁用 | 使用半开窗口 | `src/orchardwatch/sensor_fit/contracts.py` | `tests/test_sensor_fit.py::TestGate::test_half_open_control_window` |
 | TRAP-19 | 全局和单记录限制同时命中 | 规则顺序改变处理结果 | 统一按阶段过滤并对结果归因 | `src/orchardwatch/sensor_fit/service.py` | `tests/test_sensor_fit.py::TestGate::test_overlapping_rules_are_order_independent` |
 | TRAP-53 | 长短和空查询混合批请求 | 候选统计相互影响 | 独立计算候选和排序证据 | `src/orchardwatch/patrol_orders/service.py` | `tests/test_patrol_orders.py::TestWorkflow::test_online_and_separate_batch_agree` |
+| TRAP-61 | 请求缺渠道必需分区 | 借别的渠道候选顶上 | 渠道契约判定 `segment-prerequisite`，整单转人工，召回为空 | `src/orchardwatch/frost_brief/contracts.py` | `tests/test_channel_admission.py::TestChannelAdmission::test_missing_channel_partition_does_not_borrow_another_channel` |
+| TRAP-62 | 请求超出渠道容量 | 静默截断只剩一部分 | `request-over-capacity` 明确拒绝并转人工，不截断 | `src/orchardwatch/frost_brief/contracts.py` | `tests/test_channel_admission.py::TestChannelAdmission::test_over_capacity_request_is_refused_not_truncated` |
+| TRAP-63 | 旧终端 schema 低于渠道要求 | 整单转人工错过寒潮预警 | 准入收窄为可读范围（分区与信号 schema），其余不放宽 | `src/orchardwatch/frost_brief/contracts.py` | `tests/test_channel_admission.py::TestChannelAdmission::test_old_terminal_keeps_partitions_it_can_still_read` |
+| TRAP-64 | 准入范围外的分区 | 派人去错棚 | 准入在 M4 过滤候选，越界记录不进入召回 | `src/orchardwatch/sensor_fit/service.py` | `tests/test_channel_admission.py::TestChannelAdmission::test_unreadable_partition_is_dropped_by_admission` |
 
 运营员可使用 inspect 查看切换前后的诊断。人工处理、禁售和权限缺失由服务使用同一套查询链路产生。
+准入回执由 M1 依据渠道契约、终端 schema 与分区计算，随每份回执输出 `admission`；`status` 为 `admitted`、`restricted` 或 `manual-review`。`restricted` 仅收窄到旧终端仍可读取的分区与信号 schema，不放宽到其他分区；`manual-review` 时召回为空、候选为空，不以别的渠道候选补位。

@@ -16,9 +16,12 @@ class SafetyDesk:
             return Admission.deny(candidate.key,'active-withdrawal')
         try:
             constraint = extra_gate(self.query.patrol_settings,candidate.station_details)
-            return Admission.deny(candidate.key,constraint) if constraint else allowed(candidate,self.query,self.tuning)
+            verdict = Admission.deny(candidate.key,constraint) if constraint else allowed(candidate,self.query,self.tuning)
         except InputError:
-            return Admission.deny(candidate.key,'invalid-operational-metadata')
+            verdict = Admission.deny(candidate.key,'invalid-operational-metadata')
+        if verdict.allowed and self.query.admission is not None and not self.query.admission.allows(candidate):
+            return Admission.deny(candidate.key,'outside-channel-admission')
+        return verdict
 
     def evaluate(self, corpus):
         remaining = []

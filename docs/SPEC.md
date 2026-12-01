@@ -4,6 +4,11 @@
 `session` 与正整数 `turn` 必须一起出现。只有运营角色可以显式回放 `at`。时间为 UTC Unix 秒，区间左闭右开。
 请求中的角色字段不参与授权。HTTP 角色由凭证分配，CLI 的 `--role` 由已获本地数据库访问权限的操作员传入。
 
+`context` 中的 `channel`、`schema`、`requested`、`segments`、`zone` 参与准入。发布档案的 `config.profile` 可提供
+`channel_contracts`（每个渠道的 `schema`、`max_requested`、`required_segments`）。判断顺序为：
+分区缺失（`segment-prerequisite`）→ 超容量（`request-over-capacity`）→ 终端过旧（`client-schema-too-old`）。
+分区缺失或超容量时整单转人工；终端过旧时只收窄到仍可读取的分区与信号 schema，不放宽到别的分区。
+
 `GET /healthz` 返回健康状态和当前发布游标。`GET /routes` 列出所有路由。
 `POST /patrol/batch` 接收最多 30 个无会话请求，返回逐条结果与汇总。
 `POST /patrol/inspect` 返回查询归一、来源、许可过滤、召回和排序的统计，需要运营角色。
@@ -16,6 +21,9 @@
 发布游标单调递增。SQLite 事务并发比较当前游标。冲突返回 409，运营员可查看 `GET /versions` 后重提。
 回滚请求提供 `expected_cursor`、`generation`、`effective`。回滚产生新游标，保留中间发布历史。
 回执包含游标、来源摘要、原因码、匹配证据和实际业务行动。需要转人工时 `status` 为 `manual-review`。
+回执另含 `admission`：渠道、终端 `schema`、`requested`、渠道容量、`status`（`admitted`/`restricted`/`manual-review`）、
+可检索分区 `allowed_zones`、旧终端的 `readable_schema` 与原因。`manual-review` 时 `items` 为空、`reason` 为
+`channel-admission-refused`，不会以其他渠道的候选补位。
 
 ## 身份与部署
 

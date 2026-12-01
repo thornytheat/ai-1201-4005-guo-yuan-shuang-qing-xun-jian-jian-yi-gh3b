@@ -6,6 +6,8 @@ from .ranking_signals import search
 def retrieve(query, source, allowed, frame):
     if source.station_revision != frame.station_revision:
         raise InputError('retrieval received a different release')
+    if query.admission is not None and query.admission.manual:
+        return ()
     visible = AvailablePlots(source.station_revision, tuple(allowed), source.telemetry_facts, source.sensor_alerts)
     section = frame.data.get('config', {}).get('retrieval', {})
     if not isinstance(section, dict):

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from ..domain import InputError, integer, object_value, string_set, wording
-from .contracts import Expansion, cleaned_words, configured
+from .contracts import ChannelAdmission, Expansion, channel_admission, cleaned_words, configured
 
 
 @dataclass(frozen=True)
@@ -31,13 +31,14 @@ class Profile:
 def interpret(query, frame, hint):
     policy = configured(frame, 'profile')
     snapshot = Profile.inspect(query.patrol_settings, policy)
+    admission = channel_admission(snapshot, policy)
     extras = snapshot.tags_for_query(policy)
     structured = query.patrol_settings | {'zone':snapshot.zone, 'channel':snapshot.channel,
                                   'schema':snapshot.schema, 'requested':snapshot.requested,
                                   'segments': sorted(snapshot.segments)}
     flag = () if query.patrol_keywords else ('profile-only-query',)
     terms = Expansion(query.patrol_keywords, flag).extend(*extras)
-    return terms, structured
+    return terms, structured, admission
 
 
 def diagnose_channels(profile, rules):
@@ -68,5 +69,7 @@ def diagnostics(query, frame):
     policy = configured(frame, 'profile')
     snapshot = Profile.inspect(query.patrol_settings, policy)
     support, excluded = diagnose_channels(snapshot, policy)
+    receipt = channel_admission(snapshot, policy)
     return {'channel':snapshot.channel,'schema':snapshot.schema,'compatible_channels':support,
-            'excluded_channels':excluded,'segments':sorted(snapshot.segments)}
+            'excluded_channels':excluded,'segments':sorted(snapshot.segments),
+            'admission':receipt.as_dict()}

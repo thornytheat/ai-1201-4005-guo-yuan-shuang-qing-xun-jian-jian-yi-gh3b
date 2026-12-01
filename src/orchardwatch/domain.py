@@ -116,6 +116,7 @@ class FrostBrief:
     intake_alerts: tuple[str, ...] = ()
     session: str = ''
     turn: int = 0
+    admission: object = None
 
 
 def make_query(raw, actor, now, patrol_keywords=None, intake_alerts=(), context_transform=dict):

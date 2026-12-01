@@ -11,10 +11,14 @@ def finalize(query, ordering, source, frame, explanations, denials):
     if type(decision) is not Instruction:
         raise InputError('issue a structured handoff')
     point = frame.station_revision
-    operational = {'status':decision.status,'items':decision.items,'checks':decision.checks,'details':decision.details}
+    admission = query.admission.as_dict() if query.admission is not None else None
+    refused = query.admission is not None and query.admission.manual
+    operational = {'status':decision.status,'items':decision.items,'checks':decision.checks,'details':decision.details,
+                   'admission':admission}
     audit_source = {'cursor':point.cursor,'generation':point.generation,'edition_digest':point.digest,
                     'notes':query.intake_alerts, 'exclusions':denials,'retrieval':explanations,'ordering':ordering.risk_summary}
-    operational.update(audit_source,reason=ordering.cause,source_quarantine_count=len(source.sensor_alerts))
+    operational.update(audit_source,reason=('channel-admission-refused' if refused else ordering.cause),
+                       source_quarantine_count=len(source.sensor_alerts))
     operational.update(operational_checks=checks_for(decision),shift_readiness=ops_check(query.patrol_settings,decision.items))
     return operational,decision.anchor
 
